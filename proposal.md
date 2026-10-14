@@ -16,9 +16,16 @@ https://exoplanetarchive.ipac.caltech.edu/cgi-bin/TblView/nph-tblView?app=ExoTbl
 
 - can we test which parameters are relevant?
     - feature selection
+    - so like leave one information out and look at clusters
+
+- maybe do a simple k-means first and see how it performs
+    - this can than also address problems of k-means and then why we look into gmms
+
 
 ### main modelling:
 - planetary vs planetary + stellar modeling
 
 - BIC and AIC will be used to compute the optimal number of clusters
 - gaussian mixture models will be employed to fit on the trianing data and used for validation on k-fold splits (guess this would be reasonable to see if points always get assigned into the same cluster)
+
+- map clusters to known types of exoplanets
