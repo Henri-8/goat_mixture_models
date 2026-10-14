@@ -14,6 +14,8 @@ https://exoplanetarchive.ipac.caltech.edu/cgi-bin/TblView/nph-tblView?app=ExoTbl
 - filtering out planets where all key parameters are available
 - normalizing the filtered planets/data (mean = 0, variance = 1) also log because of orders magnitudes 
 
+### first modelling:
+
 - can we test which parameters are relevant?
     - feature selection
     - so like leave one information out and look at clusters
