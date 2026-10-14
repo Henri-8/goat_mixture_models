@@ -31,3 +31,24 @@ https://exoplanetarchive.ipac.caltech.edu/cgi-bin/TblView/nph-tblView?app=ExoTbl
 - gaussian mixture models will be employed to fit on the trianing data and used for validation on k-fold splits (guess this would be reasonable to see if points always get assigned into the same cluster)
 
 - map clusters to known types of exoplanets
+
+
+
+---
+
+# Data and Preprocessing
+- confirmed exoplanet discoveries as published in the caltech [exoplanet archive](https://exoplanetarchive.ipac.caltech.edu/cgi-bin/TblView/nph-tblView?app=ExoTbls&config=PS)
+- determine relevant features and remove data points missing these features
+- normalize the filtered data to mean=0, variance=1, use logarithmic scaling for features with large magnitudes
+
+
+# Model
+A Gaussian Mixture Model
+- determine the amount of clusters 
+- fit GMM to the data using soft expectation maximization
+- predict label for each datapoint
+
+# Sampling
+
+# Checks
+
