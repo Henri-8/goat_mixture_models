@@ -41,14 +41,3 @@ https://exoplanetarchive.ipac.caltech.edu/cgi-bin/TblView/nph-tblView?app=ExoTbl
 - determine relevant features and remove data points missing these features
 - normalize the filtered data to mean=0, variance=1, use logarithmic scaling for features with large magnitudes
 
-
-# Model
-A Gaussian Mixture Model
-- determine the amount of clusters 
-- fit GMM to the data using soft expectation maximization
-- predict label for each datapoint
-
-# Sampling
-
-# Checks
-

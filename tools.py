@@ -1,0 +1,47 @@
+import numpy as np
+import numpy.typing as npt
+import pandas as pd
+
+import matplotlib.pyplot as plt
+from sklearn.preprocessing import StandardScaler
+
+########################################################################################
+###############                    Pre-Processing                        ###############
+########################################################################################
+
+phyical_cols = [
+    # System
+    # 'sy_snum',
+    # 'sy_pnum',
+    # Planet
+    'pl_orbper',
+    'pl_orbsmax',
+    'pl_radj',
+    'pl_bmassj',
+    'pl_orbeccen',
+    'pl_insol',
+    'pl_eqt',
+    # Star
+    # 'st_spectype',
+    'st_teff',
+    'st_rad',
+    'st_mass',
+    'st_met',
+    'st_logg'
+]
+
+def prep(raw_data, drop_na=True, normalize=True):    
+    # Consider only Confirmed Discoveries
+    df = raw_data[raw_data['soltype'] == "Published Confirmed"]
+    df = df.drop(columns=['soltype'])
+    # Remove duplicates
+    df = raw_data[raw_data['default_flag'] == True]
+    # Remove unphysical columns and errors
+    df = df[phyical_cols]
+    # Drop rows with missing values
+    if drop_na:
+        df = df.dropna()
+    if normalize:
+        df[df.columns] = StandardScaler().fit_transform(df[df.columns])
+    return df
+
