@@ -4,6 +4,8 @@ import pandas as pd
 
 import matplotlib.pyplot as plt
 from sklearn.preprocessing import StandardScaler
+from sklearn.mixture import GaussianMixture
+from sklearn.model_selection import GridSearchCV
 
 ########################################################################################
 ###############                    Pre-Processing                        ###############
@@ -30,7 +32,7 @@ phyical_cols = [
     'st_logg'
 ]
 
-def prep(raw_data, drop_na=True, normalize=True):    
+def prep(raw_data, drop_na=True, normalize=True, log_axes=['pl_orbper', 'pl_radj', 'pl_bmassj', 'pl_insol', 'pl_eqt', 'st_teff']):    
     # Consider only Confirmed Discoveries
     df = raw_data[raw_data['soltype'] == "Published Confirmed"]
     df = df.drop(columns=['soltype'])
@@ -41,7 +43,20 @@ def prep(raw_data, drop_na=True, normalize=True):
     # Drop rows with missing values
     if drop_na:
         df = df.dropna()
+    if log_axes != None:
+        df[log_axes] = np.log10(df[log_axes])
+        df.rename(columns=lambda x: x + '_log' if x in log_axes else x, inplace=True)
     if normalize:
         df[df.columns] = StandardScaler().fit_transform(df[df.columns])
     return df
 
+def plotter(data, cols, comp=None):
+    x, y = cols
+
+    fig, ax = plt.subplots(figsize=(8,6))
+
+
+    ax.scatter(data[x], data[y], c=comp)
+    ax.set_xlabel(x)
+    ax.set_ylabel(y)
+    plt.show()
