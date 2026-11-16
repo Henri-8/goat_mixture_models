@@ -25,7 +25,7 @@ phyical_cols = [
     'pl_eqt',
     # Star
     # 'st_spectype',
-    'st_teff',
+    'st_t eff',
     'st_rad',
     'st_mass',
     'st_met',
