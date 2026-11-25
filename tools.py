@@ -17,25 +17,25 @@ phyical_cols = [
     # 'sy_pnum',
     # Planet
     'pl_orbper',
-    'pl_orbsmax',
-    'pl_radj',
-    'pl_bmassj',
-    'pl_orbeccen',
-    'pl_insol',
-    'pl_eqt',
+    # 'pl_orbsmax',
+    'pl_rade',
+    'pl_masse',
+    # 'pl_orbeccen',
+    # 'pl_insol',
+    # 'pl_eqt',
     # Star
     # 'st_spectype',
     'st_teff',
-    'st_rad',
-    'st_mass',
+    # 'st_rad',
+    # 'st_mass',
     'st_met',
-    'st_logg'
+    # 'st_logg'
 ]
 
-def prep(raw_data, drop_na=True, normalize=True, log_axes=['pl_orbper', 'pl_radj', 'pl_bmassj', 'pl_insol', 'pl_eqt', 'st_teff']):    
+def prep(raw_data, drop_na=True, normalize=True, log_axes=['pl_orbper', 'pl_rade', 'pl_masse']):    
     # Consider only Confirmed Discoveries
-    df = raw_data[raw_data['soltype'] == "Published Confirmed"]
-    df = df.drop(columns=['soltype'])
+    # df = raw_data[raw_data['soltype'] == "Published Confirmed"]
+    # df = df.drop(columns=['soltype'])
     # Remove duplicates
     df = raw_data[raw_data['default_flag'] == True]
     # Remove unphysical columns and errors
@@ -48,6 +48,8 @@ def prep(raw_data, drop_na=True, normalize=True, log_axes=['pl_orbper', 'pl_radj
         df.rename(columns=lambda x: x + '_log' if x in log_axes else x, inplace=True)
     if normalize:
         df[df.columns] = StandardScaler().fit_transform(df[df.columns])
+
+    print(df.shape)
     return df
 
 def plotter(data, cols, comp=None):
