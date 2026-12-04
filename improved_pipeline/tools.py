@@ -71,7 +71,8 @@ def preprocess(df, features, log_features):
 FUNCTIONS TRUE LABEL
 '''
 
-def true_label(df):
+def true_label(dataframe):
+    df = dataframe.copy()
     m_jup = df['pl_masse'] / 317.9
     r_jup = df['pl_rade'] / 11.209
 
@@ -187,13 +188,12 @@ def visualize_clusters_simple(dataframe, axis_1 = 0, axis_2 = 1, log = False, co
     plt.savefig('plots/clusters')
 
 
-
-def comp_true_label_and_cluster_assignment(df, n_components, choice_list):
+def comp_true_label_and_cluster_assignment(df, n_components, choice_list, feature = 'predictions'):
     cluster_compositions = []
 
     for n in range(n_components):
 
-        cluster = df[df['predictions'] == n]
+        cluster = df[df[feature] == n]
         label_counts = cluster['true_label'].value_counts()
 
         cluster_compositions.append({
