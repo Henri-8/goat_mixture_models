@@ -138,6 +138,58 @@ def init_jittered_em(site=None, *, base_values, scale=.1, jitter_cov=1e-6):
     return None
 
 
+def save_model(model: MCMC, label):
+    idata = az.from_numpyro(model, log_likelihood=True)
+
+    idata.to_netcdf(f'mcmc_results_{label}.nc')
+
+def run_mcmc(k, base_vals, X):
+    kernel = NUTS(
+        mv_gmm_full,
+        target_accept_prob=.9,
+        init_strategy=init_jittered_em(base_values=base_vals, scale=.1)
+    )
+
+    mcmc = MCMC(
+        kernel,
+        num_warmup=1000,
+        num_samples=1000,
+        num_chains=8,
+        chain_method='vectorized',
+        progress_bar=False
+    )
+
+    print(f'Start Sampling for K={k}')
+
+    mcmc.run(jax.random.PRNGKey(42), K=k, data=X)
+
+    print('Save Model')
+    save_model(mcmc, f'k_{k}')
+
+
+def mcmc_sample_for_k(Ks):
+    raw_data = load_data()
+
+    data = preporcessing(raw_data)
+
+    X = jnp.asarray(data)
+
+    for k in Ks:
+        print(k)
+
+        gmm = GaussianMixture(
+                n_components=k, 
+                covariance_type='full',
+                n_init=10,
+                max_iter=200,
+                random_state=42
+            )
+
+        gmm.fit(X)
+
+        base_vals = base_values(gmm)
+        run_mcmc(k, base_vals=base_vals, X=X)
+
 
 
 ############################################################
