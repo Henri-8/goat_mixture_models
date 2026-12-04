@@ -60,7 +60,10 @@ DEAFULT_LOG_FEATS = [
     "pl_rade",
     "pl_masse",
     "pl_eqt",
+
     "st_rad",
+    'st_mass',
+    'st_teff',
     ]
 
 
