@@ -12,6 +12,7 @@ from sklearn.mixture import GaussianMixture, BayesianGaussianMixture
 from sklearn.model_selection import GridSearchCV
 from sklearn.mixture._gaussian_mixture import _compute_precision_cholesky
 from sklearn.manifold import TSNE
+from sklearn.metrics import adjusted_rand_score
 
 
 colorlist = [
@@ -24,6 +25,9 @@ colorlist = [
     '#A9FBD7',
     '#F5B700'
 ]
+
+SEED = 42
+GMM_KWARGS = dict(covariance_type = 'full', n_init = 20, max_iter = 200)
 
 
 
@@ -202,3 +206,44 @@ def comp_true_label_and_cluster_assignment(df, n_components, choice_list, featur
         })
 
     return pd.DataFrame(cluster_compositions).set_index('Cluster')
+
+
+def assignment_stability(
+        X, 
+        n_components, 
+        n_runs=20, 
+        mode="seed",
+        predict=None, 
+        ref_seed=SEED, 
+        kw = GMM_KWARGS
+    ):
+    pred = predict or (lambda g, A: g.predict(A))
+    rng = np.random.default_rng(ref_seed)
+
+    ref_gmm = GaussianMixture(n_components, random_state=ref_seed, **kw).fit(X)
+    ref = pred(ref_gmm, X)
+
+    labels = []
+    for r in range(n_runs):
+        if mode == 'seed':
+            g = GaussianMixture(n_components, random_state=r, **kw).fit(X)
+        elif mode == 'bootstrap':
+            idx = rng.integers(0, len(X), len(X))
+            g = GaussianMixture(n_components, random_state=r, **kw).fit(X.iloc[idx])
+        
+        labels.append(pred(g, X))
+
+    ari_ref = np.array([adjusted_rand_score(ref, l) for l in labels])
+    ari_pair = np.array([adjusted_rand_score(labels[i], labels[j])
+                         for i in range(n_runs) for j in range(i + 1, n_runs)])
+
+    summary = {
+        'mode': mode, 
+        'n_components': n_components,
+        'ari_ref_mean': ari_ref.mean(), 
+        'ari_ref_std': ari_ref.std(),
+        'ari_ref_min': ari_ref.min(),
+        'ari_pair_mean': ari_pair.mean(), 
+        'ari_pair_min': ari_pair.min()
+    }
+    return {'summary': summary, 'ari_ref': ari_ref, 'ari_pair': ari_pair}
