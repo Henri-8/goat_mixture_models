@@ -17,15 +17,25 @@ from tools import *
 from plots import *
 from config import *
 
+
+"""""""""""""""""""""""""""""""""
+preprocessing and data loading
+"""""""""""""""""""""""""""""""""
+
+# adding some more lists of features
 lim_features = [f"{feature}lim" for feature in full_features]
 import_columns = columns + lim_features
 
 scaled_features = [f"{feature}_scaled" for feature in full_features]
 
-# preprocessing
+# preprocessing and data loading
 df_full = preprocess(load_data(import_columns, filename), full_features, full_log_features)
 
 
+"""""""""""""""""""""""""""""""""
+feature reduction 
+(more detailed: workflow/preprocessing_and_feature_selection.ipynb)
+"""""""""""""""""""""""""""""""""
 # correlation plots
 df_corr_full = df_full[scaled_features].copy()
 
@@ -44,13 +54,17 @@ x_semi = ['st_mass', 'pl_orbper']
 x_temp = ['st_teff', 'st_rad', 'pl_orbsmax']
 x_rad_stel = ['st_mass']
 
-a, b = lin_fit(df_log, x_semi, 'pl_orbsmax')
-c, d = lin_fit(df_log, x_temp, 'pl_eqt')
+a, b, c = lin_fit(df_log, x_semi, 'pl_orbsmax')
+d, e, f = lin_fit(df_log, x_temp, 'pl_eqt')
 
-print('semi-major axis;', 'fit:', a, 'coeff:', b, 'theory coeff:', 1/3, 2/3)
-print('temp;', 'fit:', c, 'coeff:', d, 'theory coeff:', 1, 0.5, -0.5)
+print('semi-major axis;', 'fit:', a, 'error:', c, 'coeff:', b, 'theory coeff:', 1/3, 2/3)
+print('temp;', 'fit:', d, 'error', f, 'coeff:', e, 'theory coeff:', 1, 0.5, -0.5)
 print('rad_stel:', lin_fit(df_log, x_rad_stel, 'st_rad'))
 
+
+"""""""""""""""""""""""""""""""""
+Number of components
+"""""""""""""""""""""""""""""""""
 
 # Determining number of compoenents
 scaled_sampling_features = [f"{feature}_scaled" for feature in sampling_features]
@@ -60,7 +74,7 @@ print('Number of planets', len(df_sampling))
 
 
 # AIC and BIC check
-df_grid_search = aic_bic_gridsearch(df_sampling, scaled_sampling_features, n_components= 20)
+df_grid_search, df_raw = aic_bic_gridsearch(df_sampling, scaled_sampling_features, n_components= 20)
 plot_aic_bic(df=df_grid_search, path= 'AIC_BIC_sampling')
 
 # assignment stability
@@ -75,6 +89,16 @@ plot_stability(df=df_stability, path='stability_sampling')
 # number of components (originally determined in notebook so here i can let it all run in one go)
 n_components = 4
 
+
+"""""""""""""""""""""""""""""""""
+evaluating scaled sampling features
+
+- impact
+- cluster medians
+- true and cluster assignment comparison
+- TSNE
+- feature feature visualization
+"""""""""""""""""""""""""""""""""
 
 # feature impact
 gmm = GaussianMixture(
@@ -121,7 +145,8 @@ df_comp = comp_true_label_and_cluster_assignment(
 print(df_comp)
 
 # median feature per cluster
-print(cluster_medians(df=df_results, features=sampling_features))
+cluster_med_sample = cluster_medians(df=df_results, features=sampling_features).round(3)
+cluster_med_sample.to_csv('data/cluster_med_sample.csv')
 
 
 # TSNE
@@ -141,9 +166,29 @@ plot_tsne(df=df_results, pred='predictions', path = 'TSNE_sampling')
 # feature comp
 plot_feature_comparison(df=df_results, features=sampling_features, pred='predictions', path = 'features_sampling')
 
+# cluster stability
+sampled_pred = lambda g, A: g.predict(A)
+print(cluster_stability(df = df_results[scaled_sampling_features], n_components= n_components, pred=sampled_pred))
+
+# membership
+print(membership_conf(df=df_results))
+
+
+"""""""""""""""""""""""""""""""""
+Marginalization of stellar features
+
+evaluating marginalized clusters
+
+- cluster medians
+- true and cluster assignment comparison
+
+- feature feature visualization
+"""""""""""""""""""""""""""""""""
+
 # Marginalization
 stellar = ["st_mass_scaled", "st_teff_scaled", "st_rad_scaled", "st_met_scaled"]
-planetary = ["pl_rade_scaled", "pl_masse_scaled", "pl_orbper_scaled"]
+planetary_scaled = ["pl_rade_scaled", "pl_masse_scaled", "pl_orbper_scaled"]
+planetary = ["pl_rade", "pl_masse", "pl_orbper"]
 
 labels, proba = marginalize_gmm(gmm, df_results[scaled_sampling_features], stellar)
 
@@ -163,11 +208,51 @@ df_comp = comp_true_label_and_cluster_assignment(
 print(df_comp)
 
 # cluster medians marginalization
-print(cluster_medians(df=df_results, features=sampling_features, feature='cluster_marg'))
+cluster_med_marg = cluster_medians(df=df_results, features=sampling_features, feature='cluster_marg').round(3)
+cluster_med_marg.to_csv('data/cluster_med_marg.csv')
 
 # feature comp
 plot_feature_comparison(df=df_results, features=planetary, pred='cluster_marg', path = 'features_marg')
 
+# cluster stability
+marg_pred = lambda g, A: marginalize_gmm(g, A, stellar)[0]
+print('cluster stab')
+print(cluster_stability(df = df_results[scaled_sampling_features], n_components= n_components, pred = marg_pred))
+
+
+# agreement with true labels pred and marg
+print('label agreement')
+label_agreement = label_agreement(df=df_results)
+label_agreement.to_csv('data/label_agreement.csv')
+plot_label_agreement(df_agree=label_agreement)
+
+
+# membership results
+print(membership_conf(df=df_results, membership='cluster_marg', max_prob='max_prob_marg'))
+plot_membership_confidence(df=df_results, n_components=n_components)
+
+# TSNE
+# TSNE
+df_fitting = df_results[planetary_scaled]
+tsne = ['tsne_1_marg', 'tsne_2_marg']
+
+df_results[tsne] = TSNE(
+        n_components=2, 
+        learning_rate='auto',
+        init='random', 
+        perplexity=50,
+        random_state=SEED
+        ).fit_transform(df_fitting)
+
+plot_tsne(df=df_results, pred='cluster_marg', path = 'TSNE_marg')
+
+
+
+"""""""""""""""""""""""""""""""""
+save results as csv
+
+also store values for comparison with marcs model
+"""""""""""""""""""""""""""""""""
 # save results as csv
 df_results.to_csv('data/df_results.csv')
 
@@ -175,3 +260,12 @@ df_results.to_csv('data/df_results.csv')
 # only form second preprocess with sampling features
 means_for_marc = pd.DataFrame(gmm.means_)
 means_for_marc.to_csv('data/marcs_means.csv')
+
+
+"""""""""""""""""""""""""""""""""
+discovery method
+
+"""""""""""""""""""""""""""""""""
+
+for method, group in df_results.groupby('discoverymethod'):
+    print(method, len(group))

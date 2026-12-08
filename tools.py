@@ -5,14 +5,16 @@ import matplotlib as mpl
 from scipy import linalg
 import itertools
 import seaborn as sns
+
 from scipy.stats import f_oneway, multivariate_normal
 from scipy.special import logsumexp
+from scipy.optimize import linear_sum_assignment
 
 from sklearn.preprocessing import StandardScaler
 from sklearn.mixture import GaussianMixture, BayesianGaussianMixture
 from sklearn.model_selection import GridSearchCV
 from sklearn.mixture._gaussian_mixture import _compute_precision_cholesky
-from sklearn.metrics import adjusted_rand_score
+from sklearn.metrics import adjusted_rand_score, confusion_matrix, normalized_mutual_info_score, homogeneity_completeness_v_measure
 from sklearn.linear_model import LinearRegression
 
 from config import colorlist, SEED, GMM_KWARGS, choice_list
@@ -96,36 +98,23 @@ FUNCTIONS
 '''
 
 
-def aic_bic_gridsearch(df, features, n_components = 10):
-    # criteria    
-    
-    df_fitting = df[features]
-
+def aic_bic_gridsearch(df, features, n_components=10, seeds=range(10), n_init=5):
+    X = df[features]
     results = []
-
     for covariance_type in ["spherical", "tied", "diag", "full"]:
-        for n_component in range(n_components):
+        for k in range(1, n_components + 1):
+            for seed in seeds:
+                gmm = GaussianMixture(covariance_type=covariance_type, n_components=k,
+                                      random_state=seed, n_init=n_init, max_iter=200).fit(X)
+                results.append({'n_components': k, 'covariance_types': covariance_type,
+                                'seed': seed, 'BIC': gmm.bic(X), 'AIC': gmm.aic(X)})
 
-            gmm = GaussianMixture(
-                covariance_type=covariance_type,
-                n_components=n_component+1, 
-                random_state=SEED, 
-                n_init= 20,
-                max_iter= 200
-                )
-
-            gmm.fit(df_fitting)
-
-            results.append({
-                'n_components': (n_component+1),
-                'covariance_types': covariance_type,
-                'BIC': gmm.bic(df_fitting),
-                'AIC': gmm.aic(df_fitting),
-                #'log_likelihood': gmm.score(df_fitting) * len(df_fitting),
-            })
-
-    df_results_grid_search = pd.DataFrame(results)
-    return df_results_grid_search
+    df_raw = pd.DataFrame(results)
+    df_summary = (df_raw.groupby(['covariance_types', 'n_components'])[['BIC', 'AIC']]
+                        .agg(['mean', 'std']).reset_index())
+    df_summary.columns = ['covariance_types', 'n_components',
+                          'BIC_mean', 'BIC_std', 'AIC_mean', 'AIC_std']
+    return df_summary, df_raw
 
 
 
@@ -186,10 +175,19 @@ def comp_true_label_and_cluster_assignment(df, n_components, choice_list, featur
 
 # linear regression
 def lin_fit(df, x, y):
-    x = df[x].values
-    y = df[y].values
-    reg = LinearRegression().fit(x, y)
-    return reg.score(x, y), reg.coef_ # R^2
+    X = df[x].to_numpy(dtype=float)
+    Y = df[y].to_numpy(dtype=float)
+    reg = LinearRegression().fit(X, Y)
+
+    # covariance of the parameters: s^2 (A^T A)^-1, with an intercept column
+    A = np.column_stack([np.ones(len(X)), X])
+    resid = Y - reg.predict(X)
+    dof = len(X) - A.shape[1]
+    s2 = resid @ resid / dof
+    cov = s2 * np.linalg.inv(A.T @ A)
+    err = np.sqrt(np.diag(cov))
+
+    return reg.score(X, Y), reg.coef_, err[1:]
 
 
 # assignment stability (adjusted rand index / score)
@@ -283,3 +281,79 @@ def marginalize_gmm(gmm, X, marginalize):
     ])
     proba = np.exp(log_p - logsumexp(log_p, axis=1, keepdims=True))
     return log_p.argmax(axis=1), proba
+
+
+# membership confidence
+def membership_conf(df, membership = 'predictions', max_prob = 'max_prob', threshold = 0.9):
+    group = df.groupby(membership)[max_prob]
+    val = pd.DataFrame({
+        'n': group.size(),
+        'median_prob': group.median(),
+        f'frac_above_{threshold}': group.apply(lambda s: (s > threshold).mean())
+    })
+    return val
+
+
+# match labels to clusters
+def match_labels(ref, labels, n_components):
+    cm = confusion_matrix(ref, labels, labels=range(n_components))
+    row, col = linear_sum_assignment(-cm)         
+    mapping = dict(zip(col, row))
+    return np.array([mapping[l] for l in labels])
+
+# cluster stability
+def cluster_stability(df, n_components, n_runs=50, mode='bootstrap', pred=None, SEED=SEED, GMM_KWARGS=GMM_KWARGS):
+    pred = pred or (lambda g, A: g.predict(A))
+    rng = np.random.default_rng(SEED)
+
+    ref_gmm = GaussianMixture(n_components, random_state=SEED, **GMM_KWARGS).fit(df)
+    ref = pred(ref_gmm, df)
+
+    jac = np.full((n_runs, n_components), np.nan)
+    for r in range(n_runs):
+        if mode == 'bootstrap':
+            idx = rng.integers(0, len(df), len(df))
+            g = GaussianMixture(n_components, random_state=r, **GMM_KWARGS).fit(df.iloc[idx])
+        else:
+            g = GaussianMixture(n_components, random_state=r, **GMM_KWARGS).fit(df)
+
+        lab = match_labels(ref, pred(g, df), n_components)
+        for c in range(n_components):
+            a, b = ref == c, lab == c
+            union = (a | b).sum()
+            if union:
+                jac[r, c] = (a & b).sum() / union
+
+    return pd.DataFrame({
+        'cluster': range(n_components),
+        'n': np.bincount(ref, minlength=n_components),
+        'jaccard_mean': np.nanmean(jac, axis=0),
+        'jaccard_std': np.nanstd(jac, axis=0),
+        'jaccard_min': np.nanmin(jac, axis=0),
+        'frac_dissolved': (jac < 0.5).mean(axis=0),
+    })
+
+# agreemnt with true labels
+def label_agreement(df, cluster_types=('predictions', 'cluster_marg'), true_col='true_label'):
+    assigned = df[true_col] != 'unassigned'
+    print(f"unassigned: {(~assigned).sum()} of {len(df)}")
+
+    true = df.loc[assigned, true_col]
+    rows = []
+    for ct in cluster_types:
+        p = df.loc[assigned, ct]
+        h, c, v = homogeneity_completeness_v_measure(true, p)
+        rows.append({'comparison': f'{true_col} vs {ct}',
+                     'ARI': adjusted_rand_score(true, p),
+                     'NMI': normalized_mutual_info_score(true, p),
+                     'homogeneity': h, 'completeness': c, 'V': v})
+
+    a, b = df[cluster_types[0]], df[cluster_types[1]]
+    h, c, v = homogeneity_completeness_v_measure(a, b)
+    rows.append({'comparison': f'{cluster_types[0]} vs {cluster_types[1]}',
+                 'ARI': adjusted_rand_score(a, b),
+                 'NMI': normalized_mutual_info_score(a, b),
+                 'homogeneity': h, 'completeness': c, 'V': v})
+    return pd.DataFrame(rows)
+
+

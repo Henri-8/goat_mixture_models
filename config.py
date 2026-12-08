@@ -34,6 +34,7 @@ columns = [
     "hostname",
     "default_flag",
     "pl_controv_flag",
+    "discoverymethod",
     # planetary feautres
     "pl_orbper",
     "pl_orbsmax",
