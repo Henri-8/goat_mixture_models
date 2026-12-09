@@ -269,3 +269,16 @@ discovery method
 
 for method, group in df_results.groupby('discoverymethod'):
     print(method, len(group))
+
+
+
+"""""""""""""""""""""""""""""""""
+fscore oneway
+
+"""""""""""""""""""""""""""""""""
+
+ftest_sampling = ftest(df = df_results, features = scaled_sampling_features, pred = 'predictions')
+plot_ftest(df = ftest_sampling, path = 'ftest_sampling')
+
+ftest_marg = ftest(df = df_results, features = scaled_sampling_features, pred = 'cluster_marg')
+plot_ftest(df = ftest_marg, path = 'ftest_marg')

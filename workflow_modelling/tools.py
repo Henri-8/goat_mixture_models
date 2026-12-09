@@ -357,3 +357,17 @@ def label_agreement(df, cluster_types=('predictions', 'cluster_marg'), true_col=
     return pd.DataFrame(rows)
 
 
+# implementing f oneway again
+
+
+def ftest(df, features, pred = 'predictions'):
+    results = []
+    for feature in features:
+        groups = [group[feature] for _, group in df.groupby(pred)]
+        F,p = f_oneway(*groups)
+        results.append({
+            'feature': feature,
+            'F_stat': F,
+            'p_val': p
+        })
+    return(pd.DataFrame(results))

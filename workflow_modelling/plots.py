@@ -95,7 +95,7 @@ def plot_stability(df, path = 'stability'):
         plt.errorbar(df_ari['n_components'], df_ari['ari_ref_mean'], df_ari['ari_ref_std'], marker = 'o', capsize=3, label= mode, alpha = 0.8, color = colorlist[i+3])
         i += 1
 
-    plt.xlabel('Number of components', size = 15)
+    plt.xlabel('Number of components K', size = 15)
     plt.ylabel('Adjusted Rand index', size = 15)
     plt.xticks(size = 15)
     plt.yticks(size = 15)
@@ -154,6 +154,22 @@ FEATURE_LABELS = {
 
 def label(f):
     return FEATURE_LABELS.get(f, f)
+
+LABELS = {
+    'pl_orbper': 'P', 
+    'pl_rade': r'$R_p$', 
+    'pl_masse': r'$M_p$',
+    'st_teff': r'$T_{\rm eff}$', 
+    'st_rad': r'$R_\star$',
+    'st_mass': r'$M_\star$', 
+    'st_met': '[Fe/H]'
+    }
+
+def short(name):
+    for k, v in LABELS.items():
+        if k in name:         
+            return v
+    return name
 
 
 # plot feature-feature labels
@@ -243,3 +259,12 @@ def plot_label_agreement(df_agree, path='label_agreement'):
     plt.close(fig)
 
 
+# plot anova/ftest oneway
+def plot_ftest(df, path='ftest'):
+    path = "plots/" + path 
+    fig, ax = plt.subplots(figsize=(10, 6), dpi=300)
+    ax.bar([short(f) for f in df['feature']], df['F_stat'], color=colorlist[0])
+    ax.set_ylabel('F statistic', size=15)
+    ax.tick_params(labelsize=15)
+    plt.savefig(path, bbox_inches='tight')
+    plt.close(fig)
