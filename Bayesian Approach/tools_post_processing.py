@@ -1,0 +1,272 @@
+from os import walk
+from os.path import join
+from pathlib import Path
+import tempfile
+import zipfile
+import inspect
+
+import arviz as az
+import arviz_plots as azp
+import arviz_stats as azs
+from arviz_stats.utils import ELPDData
+import xarray as xr
+import pandas as pd
+import numpy as np
+
+
+
+try:
+    from arviz_stats.utils import ELPDDataLOO as ELPDContainer
+except ImportError:
+    ELPDContainer = ELPDData
+
+import matplotlib.pyplot as plt
+from matplotlib.lines import Line2D
+from cycler import cycler
+
+
+# Plotting Style
+az.rcParams['plot.max_subplots']=100
+colorlist = [
+    '#01BAEF', 
+    '#E71D36', 
+    '#FFE066', 
+    '#68B677', 
+    '#FF7A33', 
+    '#4F359B', 
+    '#A9FBD7',
+    '#F5B700'
+]
+plt.rcParams["axes.prop_cycle"] = cycler(color=colorlist)
+
+
+
+full_features = [
+    "pl_orbper",
+    "pl_rade",
+    "pl_masse",
+    
+    "st_teff",
+    "st_rad",
+    "st_mass",
+    "st_met",
+
+    ]
+
+full_log_features = [
+    "pl_orbper",
+    "pl_rade",
+    "pl_masse",
+    
+    "st_rad",
+    "st_teff",
+    "st_mass"
+    ]
+
+
+
+class DTContainer:
+    def __init__(
+        self,
+        dir_path: str | Path | None = None,
+        rescale_path: str | Path | None = None,
+        feat_names: list[str] | None = None,
+        feat_log: list[str] | None = None,
+    ) -> None:
+        self.dts_: dict[str, xr.DataTree] = {}
+        self.dts_rescaled_: dict[str, xr.DataTree] = {}
+        self.loos_: dict[str, xr.DataTree] = {}
+        self.models_: dict[str, ELPDContainer] = {}
+        self.labels_ = feat_names
+        self.log_feats_ = feat_log or []
+
+        self.scale_means_: list[float] = []
+        self.scale_stds_: list[float] = []
+
+        if dir_path is not None:
+            for file_path in sorted(Path(dir_path).rglob("*.zarr.zip")):
+                model_name = file_path.parent.name
+                print(f"Adding model {model_name}: {file_path}")
+                self.dts_[model_name] = self.from_zarr_zip(file_path)
+            self.load_elpd_from_dir(dir_path)
+
+
+        if rescale_path is not None and self.dts_:
+            if self.labels_ is None:
+                raise ValueError("feat_names must be provided when rescaling.")
+            means, stds = self._load_scaler(rescale_path)
+            self.scale_means_ = means
+            self.scale_stds_ = stds
+            self.dts_rescaled_ = {
+                name: self.rescale_dt(dt, means, stds)
+                for name, dt in self.dts_.items()
+            }
+
+
+    #################################################################
+    ###############      Data Loading          ######################
+    #################################################################
+
+    def from_zarr_zip(self, path: str | Path) -> xr.DataTree:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with zipfile.ZipFile(path, "r") as zf:
+                zf.extractall(tmpdir)
+            dt = xr.open_datatree(tmpdir, engine="zarr").load()
+
+        # print(f'Number of Chains: {dt.chain}')
+
+        if self.labels_ is not None:
+            dt = self.rename_dt_cols(dt)
+        return dt
+
+    def _load_scaler(self, rescale_path: str | Path) -> tuple[xr.DataArray, xr.DataArray]:
+        scaler_df = pd.read_csv(rescale_path, index_col=0)
+        scaler_df["feature_clean"] = scaler_df["feature"].str.replace("_scaled", "", regex=False)
+        scaler_df = scaler_df.set_index("feature_clean").loc[self.labels_]
+
+        means = xr.DataArray(
+            scaler_df["mean"].values,
+            dims=["feature"],
+            coords={"feature": self.labels_},
+        )
+        stds = xr.DataArray(
+            scaler_df["std"].values,
+            dims=["feature"],
+            coords={"feature": self.labels_},
+        )
+        return means, stds
+
+    def load_elpd_from_dir(self, dir_path: str | Path):
+        for file_path in sorted(Path(dir_path).rglob("*.nc")):
+            dir_name = file_path.parent.name
+            model_name = rf"$K={dir_name.split('_')[1]}$"
+
+            self.loos_[model_name] = self.load_elpd_from_netcdf(file_path)
+
+
+    def load_elpd_from_netcdf(self, path: str):
+        with xr.open_dataset(path) as ds:
+            ds = ds.load()
+
+        candidate_kwargs = {
+            "elpd": float(ds.attrs["elpd"]),
+            "se": float(ds.attrs["se"]),
+            "p": float(ds.attrs["p"]),
+            "n_samples": int(ds.attrs["n_samples"]),
+            "n_data_points": int(ds.attrs["n_data_points"]),
+            "scale": ds.attrs["scale"],
+            "warning": bool(ds.attrs["warning"]),
+            "good_k": float(ds.attrs["good_k"]),
+            "elpd_i": ds["elpd_i"] if "elpd_i" in ds else None,
+            "pareto_k": ds["pareto_k"] if "pareto_k" in ds else None,
+            "p_loo_i": ds["p_loo_i"] if "p_loo_i" in ds else None,
+            "log_weights": ds["log_weights"] if "log_weights" in ds else None,
+        }
+
+        # Keep only parameters accepted by your installed ELPDDataLOO.__init__
+        valid_params = inspect.signature(ELPDContainer.__init__).parameters
+        filtered_kwargs = {k: v for k, v in candidate_kwargs.items() if k in valid_params}
+
+        return ELPDContainer(**filtered_kwargs)
+
+
+    #################################################################
+    ###############      Helper Functions      ######################
+    #################################################################
+
+    def rename_dt_cols(self, dt: xr.DataTree) -> xr.DataTree:
+        post = dt["posterior"].to_dataset()
+
+        dim_map = {
+            k: v
+            for k, v in {
+                "mu_dim_1": "feature",
+                "sigma_dim_1": "feature",
+                "L_corr_dim_1": "feature",
+                "L_corr_dim_2": "feature_2",
+            }.items()
+            if k in post.dims
+        }
+
+        post = post.drop_vars(list(dim_map.keys()), errors="ignore")
+        post = post.rename_dims(dim_map)
+
+        coords = {
+            dim: self.labels_
+            for dim in ("feature", "feature_2")
+            if dim in post.dims
+        }
+        post = post.assign_coords(coords)
+
+        dt_copy = dt.copy()
+        dt_copy["posterior"] = xr.DataTree(post)
+        return dt_copy
+
+
+    def rescale_dt(self, dt: xr.DataTree, means: xr.DataArray, stds: xr.DataArray) -> xr.DataTree:
+        post = dt["posterior"].to_dataset().copy()
+
+        mu_unscaled = post["mu"] * stds + means
+        sigma_unscaled = post["sigma"] * stds
+
+        is_log = mu_unscaled["feature"].isin(self.log_feats_)
+        ln10 = np.log(10.0)
+
+        mu_ln = mu_unscaled * ln10
+        sigma_ln = sigma_unscaled * ln10
+
+        mu_linear = np.exp(mu_ln)
+        post["mu"] = xr.where(is_log, mu_linear, mu_unscaled)
+
+        sigma_linear = post["mu"] * np.sqrt(np.expm1(sigma_ln ** 2))
+        post["sigma"] = xr.where(is_log, sigma_linear, sigma_unscaled)
+        
+        dt_copy = dt.copy()
+        dt_copy["posterior"] = xr.DataTree(post)
+        return dt_copy
+
+    #################################################################
+    ###############      Model Comparison      ######################
+    #################################################################
+
+    def pair_plot_mu(self, comp_num: str = 'k_1', feature: str = 'pl_orbper'):
+        azp.plot_pair(
+            self.dts_rescaled_[comp_num]['posterior'].sel(feature=feature),
+            var_names=['mu'],
+            visuals={"contourf": True,
+                    "contour": {"color":"black"},
+                    "scatter":False,
+                    },
+            backend='matplotlib'
+        )
+        plt.show()
+
+    def plot_autocorr(self, comp_num: str = 'k_1', var_name: list[str] = ['mu'], feature: str | None = None):
+        dt = self.dts_rescaled_[comp_num]['posterior'].sel(feature=feature) if feature != None else self.dts_rescaled_[comp_num]['posterior']
+        az.plot_autocorr(
+            self.dts_rescaled_[comp_num]['posterior'],
+            var_names=var_name,
+            col_wrap=int(len(self.labels_)),
+            figure_kwargs={"layout": "constrained", "figsize": (18, 10)},
+        )
+        plt.show()
+
+    #################################################################
+    ###############      Model Comparison      ######################
+    #################################################################
+
+
+    def compare(self, visuals: dict[str, str] | None = None):
+        cmp_df = azs.compare(self.loos_)
+        self.cmp_df = cmp_df
+
+        pc = az.plot_compare(
+            cmp_df,
+            rotated=True,
+            relative_scale=True,
+            visuals=visuals,
+            figure_kwargs={"layout": "constrained", "figsize": (6, 4)},
+            # visuals={**kwargs},
+        )
+        plt.show()
+        return cmp_df, pc
