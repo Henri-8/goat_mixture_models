@@ -13,7 +13,7 @@ from scipy.special import logsumexp
 
 import seaborn as sns
 
-from tools import *
+from Archive.tools import *
 from plots import *
 from config import *
 
