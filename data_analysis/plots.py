@@ -264,7 +264,7 @@ def plot_ftest(df, path='ftest'):
     path = "plots/" + path 
     fig, ax = plt.subplots(figsize=(10, 6), dpi=300)
     ax.bar([short(f) for f in df['feature']], df['F_stat'], color=colorlist[0])
-    ax.set_ylabel('F statistic', size=15)
+    ax.set_ylabel("Welch's F-statistic", size=15)
     ax.tick_params(labelsize=15)
     plt.savefig(path, bbox_inches='tight')
     plt.close(fig)

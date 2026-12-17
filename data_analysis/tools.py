@@ -364,7 +364,7 @@ def ftest(df, features, pred = 'predictions'):
     results = []
     for feature in features:
         groups = [group[feature] for _, group in df.groupby(pred)]
-        F,p = f_oneway(*groups)
+        F,p = f_oneway(*groups, equal_var=False)
         results.append({
             'feature': feature,
             'F_stat': F,
