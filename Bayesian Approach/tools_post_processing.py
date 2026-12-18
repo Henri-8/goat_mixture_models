@@ -229,6 +229,64 @@ class DTContainer:
     ###############      Model Comparison      ######################
     #################################################################
 
+    def print_model_summaries(
+        self,
+        core_vars_only: bool = True,
+        var_names: list[str] | None = None,
+        use_rescaled: bool = True,
+    ) -> pd.DataFrame:
+        '''Print and return MCMC diagnostic summaries for each loaded model.'''
+        dts = self.dts_rescaled_ if use_rescaled else self.dts_
+        if not dts:
+            raise ValueError("No DataTrees available to summarize.")
+
+        rows = []
+        for model_name, dt in dts.items():
+            post = dt["posterior"].to_dataset()
+            n_chains = int(post.sizes["chain"])
+            n_draws = int(post.sizes["draw"])
+            n_samples = n_chains * n_draws
+
+            if var_names is not None:
+                selected_vars = [v for v in var_names if v in post.data_vars]
+            elif core_vars_only:
+                selected_vars = [v for v in ("w", "mu", "sigma") if v in post.data_vars]
+            else:
+                selected_vars = list(post.data_vars)
+
+            summary = azs.summary(
+                post,
+                var_names=selected_vars,
+                kind="diagnostics",
+            )
+
+            # Drop NaNs (e.g. constant diagonal elements in L_corr)
+            rhat = summary["r_hat"].dropna()
+            ess_bulk = summary["ess_bulk"].dropna()
+            ess_tail = summary["ess_tail"].dropna()
+
+            row = {
+                "model": model_name,
+                "chains": n_chains,
+                "draws_per_chain": n_draws,
+                "total_samples": n_samples,
+                "rhat_min": rhat.min(),
+                "rhat_max": rhat.max(),
+                "rhat_max_param": rhat.idxmax(),
+                "ess_bulk_min": ess_bulk.min(),
+                "ess_bulk_max": ess_bulk.max(),
+                "ess_tail_min": ess_tail.min(),
+                "ess_tail_max": ess_tail.max(),
+            }
+            rows.append(row)
+
+        return pd.DataFrame(rows).set_index("model")
+
+
+    #################################################################
+    ###############      Model Comparison      ######################
+    #################################################################
+
     def pair_plot_mu(self, comp_num: str = 'k_1', feature: str = 'pl_orbper'):
         azp.plot_pair(
             self.dts_rescaled_[comp_num]['posterior'].sel(feature=feature),
