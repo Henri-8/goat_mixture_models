@@ -157,8 +157,8 @@ def label(f):
 
 LABELS = {
     'pl_orbper': 'P', 
-    'pl_rade': r'$R_p$', 
-    'pl_masse': r'$M_p$',
+    'pl_rade': 'r', 
+    'pl_masse': 'm',
     'st_teff': r'$T_{\rm eff}$', 
     'st_rad': r'$R_\star$',
     'st_mass': r'$M_\star$', 
@@ -226,7 +226,7 @@ def plot_membership_confidence(df, n_components, path='membership_confidence'):
         ax.hist(groups, bins=bins, stacked=True,
                 color=colorlist[:n_components],
                 label=[f'Cluster {c}' for c in range(n_components)])
-        ax.axvline(0.9, color='k', linestyle='--', linewidth=1)
+        #ax.axvline(0.9, color='k', linestyle='--', linewidth=1)
         ax.set_title(title, size=15)
         ax.set_xlabel('Max membership probability', size=15)
     axes[0].set_ylabel('Counts', size=15)
