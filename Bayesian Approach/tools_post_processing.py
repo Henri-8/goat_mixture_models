@@ -277,6 +277,7 @@ class DTContainer:
                 "ess_bulk_max": ess_bulk.max(),
                 "ess_tail_min": ess_tail.min(),
                 "ess_tail_max": ess_tail.max(),
+                "divergences": int(dt.sample_stats['diverging'].sum()),
             }
             rows.append(row)
 
