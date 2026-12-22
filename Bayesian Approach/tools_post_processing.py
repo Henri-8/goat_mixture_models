@@ -8,6 +8,9 @@ import inspect
 import arviz as az
 import arviz_plots as azp
 import arviz_stats as azs
+import arviz_base as azb
+azb.rcParams["stats.ci_kind"] = "hdi" # Use HPD interval by default
+
 from arviz_stats.utils import ELPDData
 import xarray as xr
 import pandas as pd
