@@ -45,12 +45,10 @@ full_features = [
     "pl_orbper",
     "pl_rade",
     "pl_masse",
-    
     "st_teff",
     "st_rad",
     "st_mass",
     "st_met",
-
     ]
 
 full_log_features = [
@@ -283,11 +281,6 @@ class DTContainer:
 
         return pd.DataFrame(rows).set_index("model")
 
-
-    #################################################################
-    ###############      Model Comparison      ######################
-    #################################################################
-
     def pair_plot_mu(self, comp_num: str = 'k_1', feature: str = 'pl_orbper'):
         azp.plot_pair(
             self.dts_rescaled_[comp_num]['posterior'].sel(feature=feature),
@@ -310,11 +303,6 @@ class DTContainer:
         )
         plt.show()
 
-    #################################################################
-    ###############      Model Comparison      ######################
-    #################################################################
-
-
     def compare(self, visuals: dict[str, str] | None = None):
         cmp_df = azs.compare(self.loos_)
         self.cmp_df = cmp_df
@@ -329,3 +317,84 @@ class DTContainer:
         )
         plt.show()
         return cmp_df, pc
+
+
+    ########################################################################
+    ##############              Corner Plots              ##################
+    ########################################################################
+
+
+    def corner_by_feature(self, var_name: str = 'sigma', component: int = 0, path: str | Path = './plots/'):
+        comp_labeller = az.labels.MapLabeller(
+        var_name_map={
+            'sigma': r'$\sigma$',
+            'mu': r'$\mu$',
+            'w': r'$\pi$'
+            },
+        coord_map={
+            'feature': {
+                "pl_orbper": r'$P$ [$d$]',
+                "pl_rade": r'$R$ [$R_\oplus$]',
+                "pl_masse": r'$M$ [$M_\oplus$]',
+                "st_teff": r'$T_\text{eff}$ [$\text{K}$]',
+                "st_rad": r'$R_\star$ [$R_\odot$]',
+                "st_mass": r'$M_\star$ [$M_\odot$]',
+                "st_met": r'$[\text{Fe}/\text{H}]$ [$\text{dex}$]',
+                },
+        }
+        )
+        
+        posterior_sub = self.dts_rescaled_["k_4"]["posterior"].sel(components=component)
+
+        pc = azp.plot_pair(
+            posterior_sub,
+            var_names=[var_name],
+            labeller=comp_labeller,
+            visuals={
+                "contourf": False,
+                "contour": {"color": "black", "lw": 1},
+                "scatter": {
+                    "s": 3,
+                    "alpha": 0.2,
+                    "color": colorlist[0],
+                    "label": "MCMC",
+                    "rasterized": True,
+                },
+                "credible_interval": True,
+            },
+            backend="matplotlib",
+            figure_kwargs={
+                # Removed layout="constrained" so subplots_adjust(wspace=0, hspace=0) works
+                "figsize": (10, 6),
+            },
+        )
+
+        axes = pc.viz["plot"].values
+        n_rows, n_cols = axes.shape
+
+        for i in range(n_rows):
+            # 1. Handle the diagonal (marginal) plots
+            ax_diag = axes[i, i]
+            if ax_diag is not None:
+                # Keep ticks/numbers on the right side, but put the y-label on the left
+                ax_diag.yaxis.tick_right()
+                ax_diag.yaxis.set_label_position("left")
+                ax_diag.tick_params(axis="y", left=False, labelleft=False, right=True, labelright=True)
+                ax_diag.autoscale(axis="y")
+
+            # 2. Share y-axis ONLY among the joint (off-diagonal) plots in the same row
+            joint_axes = [axes[i, j] for j in range(i) if axes[i, j] is not None]
+            if len(joint_axes) > 1:
+                ref_ax = joint_axes[0]
+                for ax in joint_axes[1:]:
+                    ax.sharey(ref_ax)
+                    ax.tick_params(axis="y", labelleft=False)
+
+        fig = axes[0, 0].get_figure()
+
+        # Remove all spacing between subplots
+        fig.subplots_adjust(wspace=.2, hspace=.2)
+
+        # bbox_inches="tight" prevents labels at the edges from getting clipped
+        save_path = join(path, f"corner_{var_name}_comp_{component}.pdf")
+        fig.savefig(save_path, format="pdf", bbox_inches="tight")
