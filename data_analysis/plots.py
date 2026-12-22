@@ -8,9 +8,12 @@ from matplotlib.ticker import MultipleLocator
 # plot of correlations
 def plot_cor(df, path = 'correlation_all_features'):
     path = "plots/" + path
+
+    df_corr = df.rename(columns = short)
+
     fig, axes = plt.subplots(1, 2, figsize=(20, 7), dpi=300)
     sns.heatmap(
-        df.corr(method='pearson'),
+        df_corr.corr(method='pearson'),
         vmin = -1,
         vmax = 1,
         cmap = 'RdBu_r',
@@ -21,7 +24,7 @@ def plot_cor(df, path = 'correlation_all_features'):
     axes[0].set_title('Pearson correlation', size = 20)
 
     sns.heatmap(
-        df.corr(method='spearman'),
+        df_corr.corr(method='spearman'),
         vmin = -1,
         vmax = 1,
         cmap = 'RdBu_r',
@@ -122,14 +125,20 @@ def plot_tsne(df, pred, path = 'TSNE'):
         ax=ax
     )
 
-    ax.set_xlabel(r'TSNE component 1', size = 15)
-    ax.set_ylabel(r'TSNE component 2', size = 15)
+    ax.set_xlabel(r't-SNE component 1', size = 15)
+    ax.set_ylabel(r't-SNE component 2', size = 15)
+
+    handles, labels = ax.get_legend_handles_labels()
+    rename = {pred: 'Prediction', 'true_label': 'Reference label'}
+    labels = [rename.get(l, l) for l in labels]
 
     ax.legend(
+        handles, labels,
         bbox_to_anchor=(1.05, 1),
         loc='upper left',
         title='',
     )
+
     plt.xticks(size=15)
     plt.yticks(size=15)
 
@@ -156,25 +165,26 @@ def label(f):
     return FEATURE_LABELS.get(f, f)
 
 LABELS = {
-    'pl_orbper': 'P', 
-    'pl_rade': 'r', 
-    'pl_masse': 'm',
-    'st_teff': r'$T_{\rm eff}$', 
-    'st_rad': r'$R_\star$',
-    'st_mass': r'$M_\star$', 
-    'st_met': '[Fe/H]'
-    }
+    'pl_orbper':   'P',
+    'pl_orbsmax':  'a',
+    'pl_rade':     'r',
+    'pl_masse':    'm',
+    'pl_orbeccen': 'e',
+    'pl_eqt':      r'$T_{\rm eq}$',
+    'st_teff':     r'$T_{\rm eff}$',
+    'st_rad':      r'$R_\star$',
+    'st_mass':     r'$M_\star$',
+    'st_met':      '[Fe/H]'
+}
 
 def short(name):
-    for k, v in LABELS.items():
-        if k in name:         
-            return v
-    return name
+    return LABELS.get(name.removesuffix('_scaled'), name)
 
 
 # plot feature-feature labels
 def plot_feature_comparison(df, features, pred, path = 'feature_comparison'):
     path = "plots/" + path
+
     for x in features:
         for y in features:
             fig, ax = plt.subplots(figsize=(10, 7), dpi=300)
@@ -199,13 +209,19 @@ def plot_feature_comparison(df, features, pred, path = 'feature_comparison'):
             if y != 'st_met':
                 ax.set_yscale('log')
 
+            plt.xticks(size=15)
+            plt.yticks(size=15)
+
+            handles, labels = ax.get_legend_handles_labels()
+            rename = {pred: 'Prediction', 'true_label': 'Reference label'}
+            labels = [rename.get(l, l) for l in labels]
+
             ax.legend(
+                handles, labels,
                 bbox_to_anchor=(1.05, 1),
                 loc='upper left',
                 title='',
             )
-            plt.xticks(size=15)
-            plt.yticks(size=15)
 
             individual_path = path +'_' + x + '_' + y
             plt.tight_layout()
