@@ -111,7 +111,7 @@ def plot_stability(df, path = 'stability'):
 # plot TSNE
 def plot_tsne(df, pred, path = 'TSNE'):
     path = "plots/" + path      
-    fig, ax = plt.subplots(figsize=(10, 7), dpi=300)
+    fig, ax = plt.subplots(figsize=(12, 7), dpi=300)
 
     sns.scatterplot(
         data=df,
@@ -188,7 +188,7 @@ def plot_feature_comparison(df, features, pred, path = 'feature_comparison'):
 
     for x in features:
         for y in features:
-            fig, ax = plt.subplots(figsize=(10, 7), dpi=300)
+            fig, ax = plt.subplots(figsize=(12, 7), dpi=300)
             sns.scatterplot(
                 data=df,
                 x=x,
