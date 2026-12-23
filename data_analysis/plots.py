@@ -137,6 +137,7 @@ def plot_tsne(df, pred, path = 'TSNE'):
         bbox_to_anchor=(1.05, 1),
         loc='upper left',
         title='',
+        fontsize = 15
     )
 
     plt.xticks(size=15)
@@ -221,6 +222,7 @@ def plot_feature_comparison(df, features, pred, path = 'feature_comparison'):
                 bbox_to_anchor=(1.05, 1),
                 loc='upper left',
                 title='',
+                fontsize = 15
             )
 
             individual_path = path +'_' + x + '_' + y
